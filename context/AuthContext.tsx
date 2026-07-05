@@ -86,7 +86,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       const profileData = await api<ProfileResponse>('profile/', { token: activeToken });
 
+      console.log('[AuthContext] profile/is_email_verified =', profileData?.is_email_verified);
+
       // ✅ Sab fields set ho rahe hain correctly
+      const isEmailVerified =
+        (profileData.is_email_verified as boolean | undefined) ??
+        (profileData as any).isVerified ??
+        (profileData as any).email_verified ??
+        (profileData as any).is_emailVerified ??
+        (profileData as any).emailVerified ??
+        false;
+
       setUser({
         username:
           profileData.username ||
@@ -94,7 +104,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           (profileData.email ? profileData.email.split('@')[0] : null) ||
           'User',
         email: profileData.email,
-        is_email_verified: profileData.is_email_verified ?? false,
+        is_email_verified: Boolean(isEmailVerified),
         phone: profileData.phone,
         age: profileData.age,
         gender: profileData.gender,
@@ -125,11 +135,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, password: string) => {
     try {
+      const cleanEmail = (email ?? '').trim();
+      const cleanPassword = password ?? '';
+
+      console.log('[AuthContext] login request:', {
+        email: cleanEmail,
+        passwordLen: cleanPassword.length,
+      });
+
       const data = await api<LoginResponse>('login/', {
         method: 'POST',
-        body: { email, password },
+        body: { email: cleanEmail, password: cleanPassword },
         skipAuth: true,
       });
+
+      console.log('[AuthContext] login/is_email_verified =', data?.is_email_verified);
+
 
       const receivedToken = data.token;
       if (!receivedToken) {

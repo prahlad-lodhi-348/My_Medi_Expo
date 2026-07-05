@@ -1,23 +1,28 @@
 /**
  * Phase 2 API Service
- * 
- * Handles all Phase 2 regimen, medicine, calendar, and alert API calls.
+ *
+ * Handles all Phase 2 regimen, medicine, calendar, and dose API calls.
  * Uses the centralized api() client with strict TypeScript types.
+ *
+ * FIXED: This file previously called endpoints/shapes that don't exist
+ * on the backend (`POST /intakes/`, `dose_time_id`, `quantity`, `unit`).
+ * The backend only exposes:
+ *   - GET  /regimens/{id}/calendar/?start=&end=  -> { start, end, calendar: { date: RawCalendarDose[] } }
+ *   - POST /doses/{id}/take/
+ *   - POST /doses/{id}/missAction/
+ * All calendar/intake calls below now match that exactly.
  */
 
 import {
-  AlertAckPayload,
-  CalendarRange,
-  IntakePayload,
-  IntakeResponse,
+  CalendarResponse,
   LoginResponse,
   LowStockAlert,
-  LowStockAlertResponse,
   Medicine,
   Regimen,
-  RegimenListResponse,
-  RegimenWizardPayload,
-  StockStatus
+  RegimenDose,
+  ReorderResponse,
+  StockItem,
+  StockStatus,
 } from '@/src/types/phase2';
 import { api } from './client';
 
@@ -42,26 +47,42 @@ export async function login(email: string, password: string): Promise<LoginRespo
  * Fetch all regimens for the current user
  */
 export async function listRegimens(): Promise<Regimen[]> {
-  const response = await api<RegimenListResponse | Regimen[]>('regimens/');
+  const response = await api<Regimen[] | { results: Regimen[] }>('regimens/');
 
-  // Handle both paginated and simple array responses
   if (Array.isArray(response)) {
     return response;
   }
-
   if (response && 'results' in response) {
     return response.results;
   }
-
   return [];
 }
 
 /**
- * POST /regimens/wizard/
- * Create a new regimen via wizard
+ * POST /regimens/
+ * Create a new regimen via the wizard payload.
+ * (Backend: RegimenSerializer.create() expects
+ *  { start_date, end_date?, is_active?, medicine, dose_times, stock })
  */
-export async function createRegimenWizard(payload: RegimenWizardPayload): Promise<Regimen> {
-  return api<Regimen>('regimens/wizard/', {   // ✅ FIXED: was 'regimens/'
+export async function createRegimenWizard(payload: {
+  start_date: string;
+  end_date?: string;
+  is_active?: boolean;
+  medicine: {
+    name: string;
+    strength?: string;
+    form?: string;
+    dosage?: string;
+    frequency?: string;
+    notes?: string;
+    description?: string;
+    working_mechanism?: string;
+    side_effects?: string;
+  };
+  dose_times: { time: string }[];
+  stock: { current_quantity: number };
+}): Promise<Regimen> {
+  return api<Regimen>('regimens/', {
     method: 'POST',
     body: payload as unknown as Record<string, unknown>,
   });
@@ -69,7 +90,6 @@ export async function createRegimenWizard(payload: RegimenWizardPayload): Promis
 
 /**
  * GET /regimens/{id}/
- * Fetch a single regimen by ID
  */
 export async function getRegimen(id: number): Promise<Regimen> {
   return api<Regimen>(`regimens/${id}/`);
@@ -77,11 +97,10 @@ export async function getRegimen(id: number): Promise<Regimen> {
 
 /**
  * PATCH /regimens/{id}/
- * Update regimen details
  */
 export async function updateRegimen(
   id: number,
-  updates: Partial<RegimenWizardPayload>
+  updates: Partial<{ name: string; start_date: string; end_date: string; is_active: boolean }>
 ): Promise<Regimen> {
   return api<Regimen>(`regimens/${id}/`, {
     method: 'PATCH',
@@ -91,177 +110,129 @@ export async function updateRegimen(
 
 /**
  * DELETE /regimens/{id}/
- * Delete a regimen
  */
 export async function deleteRegimen(id: number): Promise<void> {
-  await api<void>(`regimens/${id}/`, {
-    method: 'DELETE',
-  });
+  await api<void>(`regimens/${id}/`, { method: 'DELETE' });
 }
 
 // ============= STOCK MANAGEMENT =============
 
 /**
  * GET /regimens/{id}/stock/status/
- * Fetch stock status for a regimen
  */
 export async function getStockStatus(id: number): Promise<StockStatus> {
   return api<StockStatus>(`regimens/${id}/stock/status/`);
 }
 
 /**
- * PATCH /regimens/{id}/stock/
- * Update stock information
+ * GET /regimens/{id}/stock/
  */
-export async function updateStock(
-  id: number,
-  current_quantity: number,
-  unit?: string
-): Promise<StockStatus> {
-  return api<StockStatus>(`regimens/${id}/stock/`, {
+export async function getStock(id: number): Promise<StockItem | { quantity_remaining: number }> {
+  return api<StockItem | { quantity_remaining: number }>(`regimens/${id}/stock/`);
+}
+
+/**
+ * PATCH /regimens/{id}/stock/
+ * Sets the ABSOLUTE stock quantity (a correction — distinct from restock(),
+ * which only adds to the existing count).
+ */
+export async function updateStock(id: number, current_quantity: number): Promise<StockItem> {
+  return api<StockItem>(`regimens/${id}/stock/`, {
     method: 'PATCH',
-    body: { current_quantity, unit } as unknown as Record<string, unknown>,
+    body: { current_quantity } as unknown as Record<string, unknown>,
   });
 }
 
 /**
  * POST /regimens/{id}/stock/restock/
- * Add quantity to stock
+ * Adds `quantity` to the existing stock count.
  */
-export async function restock(id: number, add_quantity: number): Promise<StockStatus> {
-  return api<StockStatus>(`regimens/${id}/stock/restock/`, {
+export async function restock(id: number, quantity: number): Promise<StockItem> {
+  return api<StockItem>(`regimens/${id}/stock/restock/`, {
     method: 'POST',
-    body: { add_quantity },
+    body: { quantity } as unknown as Record<string, unknown>,
   });
 }
 
 /**
  * POST /regimens/{id}/stock/reorder-response/
- * Update reorder status
+ * Acknowledges (ordered=true) or dismisses (ordered=false) the active
+ * low-stock alert for this regimen.
  */
-export async function reorderResponse(id: number, ordered: boolean): Promise<StockStatus> {
-  return api<StockStatus>(`regimens/${id}/stock/reorder-response/`, {
+export async function reorderResponse(id: number, ordered: boolean): Promise<ReorderResponse> {
+  return api<ReorderResponse>(`regimens/${id}/stock/reorder-response/`, {
     method: 'POST',
-    body: { ordered },
+    body: { ordered } as unknown as Record<string, unknown>,
   });
 }
 
-// ============= CALENDAR & INTAKE TRACKING =============
+// ============= CALENDAR & DOSE TRACKING =============
 
 /**
  * GET /regimens/{id}/calendar/?start={YYYY-MM-DD}&end={YYYY-MM-DD}
- * Fetch calendar data for a date range
+ * Returns the RAW backend shape: { start, end, calendar: { date: RawCalendarDose[] } }
  */
 export async function getCalendar(
   id: number,
   start: string,
   end: string
-): Promise<CalendarRange> {
-  return api<CalendarRange>(`regimens/${id}/calendar/?start=${start}&end=${end}`);
+): Promise<CalendarResponse> {
+  return api<CalendarResponse>(`regimens/${id}/calendar/?start=${start}&end=${end}`);
 }
 
 /**
- * POST /intakes/
- * Create or update an intake record
+ * POST /doses/{doseId}/take/
+ * Marks a specific RegimenDose as taken.
  */
-export async function recordIntake(payload: IntakePayload): Promise<IntakeResponse> {
-  return api<IntakeResponse>('intakes/', {
-    method: 'POST',
-    body: payload as unknown as Record<string, unknown>,
-  });
+export async function markDoseTaken(doseId: number): Promise<RegimenDose> {
+  return api<RegimenDose>(`doses/${doseId}/take/`, { method: 'POST' });
 }
 
 /**
- * GET /intakes/{id}/
- * Fetch a specific intake record
+ * POST /doses/{doseId}/missAction/
+ * Marks a specific RegimenDose as missed.
  */
-export async function getIntake(id: number): Promise<IntakeResponse> {
-  return api<IntakeResponse>(`intakes/${id}/`);
+export async function markDoseMissed(doseId: number): Promise<RegimenDose> {
+  return api<RegimenDose>(`doses/${doseId}/missAction/`, { method: 'POST' });
 }
 
 /**
- * PATCH /intakes/{id}/
- * Update an intake record
+ * GET /doses/{doseId}/
  */
-export async function updateIntake(
-  id: number,
-  updates: Partial<IntakePayload>
-): Promise<IntakeResponse> {
-  return api<IntakeResponse>(`intakes/${id}/`, {
-    method: 'PATCH',
-    body: updates as unknown as Record<string, unknown>,
-  });
+export async function getDose(doseId: number): Promise<RegimenDose> {
+  return api<RegimenDose>(`doses/${doseId}/`);
 }
 
 // ============= ALERTS =============
 
 /**
  * GET /alerts/low-stock/
- * Fetch all low stock alerts
  */
 export async function getLowStockAlerts(): Promise<LowStockAlert[]> {
-  const response = await api<LowStockAlertResponse | LowStockAlert[]>('alerts/low-stock/');
-
-  // Handle both paginated and simple array responses
+  const response = await api<LowStockAlert[] | { results: LowStockAlert[] }>('alerts/low-stock/');
   if (Array.isArray(response)) {
     return response;
   }
-
   if (response && 'results' in response) {
     return response.results;
   }
-
   return [];
-}
-
-/**
- * PATCH /alerts/low-stock/{id}/
- * Acknowledge or update an alert
- */
-export async function updateAlert(
-  id: number,
-  payload: AlertAckPayload
-): Promise<LowStockAlert> {
-  return api<LowStockAlert>(`alerts/low-stock/${id}/`, {
-    method: 'PATCH',
-    body: payload as unknown as Record<string, unknown>,
-  });
-}
-
-/**
- * GET /alerts/low-stock/{id}/
- * Fetch a specific alert
- */
-export async function getAlert(id: number): Promise<LowStockAlert> {
-  return api<LowStockAlert>(`alerts/low-stock/${id}/`);
 }
 
 // ============= MEDICINES (Phase 1 + Phase 2) =============
 
 /**
  * GET /medicines/
- * Fetch all medicines (used in wizard)
  */
 export async function getMedicines(): Promise<Medicine[]> {
   return api<Medicine[]>('medicines/');
 }
 
 /**
- * POST /medicines/
- * Create a new medicine
- */
-export async function createMedicine(
-  payload: Omit<Medicine, 'id' | 'created_at' | 'updated_at'>
-): Promise<Medicine> {
-  return api<Medicine>('medicines/', {
-    method: 'POST',
-    body: payload as unknown as Record<string, unknown>,
-  });
-}
-
-/**
  * GET /medicines/{id}/
- * Fetch a single medicine
+ * NOTE: backend only exposes GET/POST on /medicines/ (MedicineListCreateView),
+ * there is no /medicines/{id}/ detail route registered in urls.py today.
+ * Kept here for when that route is added; calling it now will 404.
  */
 export async function getMedicineDetail(id: number): Promise<Medicine> {
   return api<Medicine>(`medicines/${id}/`);
@@ -272,14 +243,13 @@ export async function getMedicineDetail(id: number): Promise<Medicine> {
  * Create a new medicine with optional image
  */
 export async function createMedicineWithImage(
-  payload: Omit<Medicine, 'id' | 'created_at' | 'updated_at'> & { imageUri?: string }
+  payload: Omit<Medicine, 'id' | 'created_at'> & { imageUri?: string }
 ): Promise<Medicine> {
   const form = new FormData();
   form.append('name', payload.name);
-  form.append('form', payload.form);
-  form.append('strength', payload.strength);
+  if (payload.form) form.append('form', payload.form);
+  if (payload.strength) form.append('strength', payload.strength);
   if (payload.notes) form.append('notes', payload.notes);
-  if (payload.brand) form.append('brand', payload.brand);
   if (payload.description) form.append('description', payload.description);
   if (payload.imageUri) {
     const filename = payload.imageUri.split('/').pop() ?? 'medicine.jpg';
@@ -294,9 +264,4 @@ export async function createMedicineWithImage(
   });
 }
 
-/**
- * GET /regimens/ with embedded stock — used for rich inventory display
- * Re-export listRegimens as getInventory for semantic clarity
- */
 export { listRegimens as getInventory };
-

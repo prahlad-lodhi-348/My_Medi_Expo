@@ -27,17 +27,22 @@ export default function RegimenDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [qty, setQty] = useState("10");
   const [addQty, setAddQty] = useState("10");
+  const [saving, setSaving] = useState(false);
 
   const load = async (isRefresh = false) => {
     if (!regimenId) return;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const r = await getRegimen(regimenId);
+      const [r, st] = await Promise.all([
+        getRegimen(regimenId),
+        getStockStatus(regimenId),
+      ]);
       setRegimen(r);
-      const st = await getStockStatus(regimenId);
       setStatus(st);
-      setQty(String(Math.round(Number(st.current_quantity))));
+      setQty(String(Math.round(Number(st.quantity_remaining))));
+    } catch (e) {
+      console.error("Failed to load regimen detail", e);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -46,24 +51,54 @@ export default function RegimenDetailScreen() {
 
   useEffect(() => { load(); }, [regimenId]);
 
-  const unit = regimen?.stock?.unit ?? "TABLET";
+  // medicine_detail is the read-only nested Medicine object (backend patch).
+  // The write-only `medicine` key is never present on a GET response, so we
+  // don't reference it here.
+  const medicineName = regimen?.medicine_detail?.name ?? regimen?.name ?? "Medicine";
+  const medicineStrength = regimen?.medicine_detail?.strength;
+  const medicineForm = regimen?.medicine_detail?.form;
 
   const onUpdateStock = async () => {
-    if (!regimenId) return;
-    await updateStock(regimenId, Number(qty), unit);
-    await load();
+    if (!regimenId || saving) return;
+    const parsed = Number(qty);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    setSaving(true);
+    try {
+      await updateStock(regimenId, parsed);
+      await load();
+    } catch (e) {
+      console.error("Failed to update stock", e);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const onRestock = async () => {
-    if (!regimenId) return;
-    await restock(regimenId, Number(addQty));
-    await load();
+    if (!regimenId || saving) return;
+    const parsed = Number(addQty);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    setSaving(true);
+    try {
+      await restock(regimenId, parsed);
+      await load();
+    } catch (e) {
+      console.error("Failed to restock", e);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const onReorder = async (ordered: boolean) => {
-    if (!regimenId) return;
-    await reorderResponse(regimenId, ordered);
-    await load();
+    if (!regimenId || saving) return;
+    setSaving(true);
+    try {
+      await reorderResponse(regimenId, ordered);
+      await load();
+    } catch (e) {
+      console.error("Failed to update reorder response", e);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -78,15 +113,17 @@ export default function RegimenDetailScreen() {
           <ActivityIndicator color="#0d9488" style={{ marginVertical: 20 }} />
         )}
 
-        {regimen && (
+        {!loading && regimen && (
           <>
             {/* Header */}
             <Text style={styles.medicineName}>
-              {regimen.medicine.name} • {regimen.medicine.strength}
+              {medicineName}{medicineStrength ? ` • ${medicineStrength}` : ""}
             </Text>
             <Text style={styles.medicineSubtitle}>
-              {regimen.medicine.form} • Start {regimen.start_date}
-              {regimen.end_date ? ` • End ${regimen.end_date}` : ''}
+              {[medicineForm, regimen.start_date ? `Start ${regimen.start_date}` : null]
+                .filter(Boolean)
+                .join(" • ")}
+              {regimen.end_date ? ` • End ${regimen.end_date}` : ""}
             </Text>
 
             {/* Open Calendar */}
@@ -102,17 +139,17 @@ export default function RegimenDetailScreen() {
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>Stock Status</Text>
                 <Text style={[styles.daysRemaining, { color: status.is_low_stock ? "#dc2626" : "#16a34a" }]}>
-                  {status.days_remaining} days remaining
+                  {status.is_low_stock ? "Low stock" : "Stock OK"}
                 </Text>
                 <Text style={styles.stockDetail}>
-                  Current: {status.current_quantity} {status.unit} • Avg/day: {status.avg_daily_required}
+                  Current: {status.quantity_remaining} • Threshold: {status.threshold}
                 </Text>
               </View>
             )}
 
             {/* Set Stock Quantity */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Set Stock Quantity ({unit})</Text>
+              <Text style={styles.cardTitle}>Set Stock Quantity</Text>
               <TextInput
                 value={qty}
                 onChangeText={setQty}
@@ -120,14 +157,14 @@ export default function RegimenDetailScreen() {
                 style={styles.input}
                 placeholderTextColor="#9ca3af"
               />
-              <TouchableOpacity onPress={onUpdateStock} style={styles.primaryButton}>
-                <Text style={styles.primaryButtonText}>Update</Text>
+              <TouchableOpacity onPress={onUpdateStock} disabled={saving} style={[styles.primaryButton, saving && styles.buttonDisabled]}>
+                {saving ? <ActivityIndicator color="#fff" size={16} /> : <Text style={styles.primaryButtonText}>Update</Text>}
               </TouchableOpacity>
             </View>
 
             {/* Restock */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Restock (+{unit})</Text>
+              <Text style={styles.cardTitle}>Restock (add to current)</Text>
               <TextInput
                 value={addQty}
                 onChangeText={setAddQty}
@@ -135,20 +172,22 @@ export default function RegimenDetailScreen() {
                 style={styles.input}
                 placeholderTextColor="#9ca3af"
               />
-              <TouchableOpacity onPress={onRestock} style={styles.restockButton}>
-                <Text style={styles.primaryButtonText}>Add</Text>
+              <TouchableOpacity onPress={onRestock} disabled={saving} style={[styles.restockButton, saving && styles.buttonDisabled]}>
+                {saving ? <ActivityIndicator color="#fff" size={16} /> : <Text style={styles.primaryButtonText}>Add</Text>}
               </TouchableOpacity>
             </View>
 
-            {/* Reorder Response */}
-            <View style={styles.reorderRow}>
-              <TouchableOpacity onPress={() => onReorder(true)} style={styles.orderedButton}>
-                <Text style={styles.primaryButtonText}>Ordered</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => onReorder(false)} style={styles.notNowButton}>
-                <Text style={styles.primaryButtonText}>Not now</Text>
-              </TouchableOpacity>
-            </View>
+            {/* Reorder Response — only meaningful when stock is actually low */}
+            {status?.is_low_stock && (
+              <View style={styles.reorderRow}>
+                <TouchableOpacity onPress={() => onReorder(true)} disabled={saving} style={[styles.orderedButton, saving && styles.buttonDisabled]}>
+                  <Text style={styles.primaryButtonText}>Ordered</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => onReorder(false)} disabled={saving} style={[styles.notNowButton, saving && styles.buttonDisabled]}>
+                  <Text style={styles.primaryButtonText}>Not now</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -239,6 +278,9 @@ const styles = StyleSheet.create({
     padding: 13,
     borderRadius: 12,
     alignItems: "center",
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   primaryButtonText: {
     color: "#fff",
