@@ -29,13 +29,18 @@ interface Message {
 /** Build a compact medicine context string from regimens */
 function buildContext(regimens: Regimen[]): string {
   if (regimens.length === 0) return "";
+
   const lines = regimens.map((r) => {
-    const stock = r.stock
-      ? `, stock: ${r.stock.current_quantity} ${r.stock.unit}`
-      : "";
-    const doses = r.dose_times.map((d) => `${d.time.slice(0, 5)} (${d.quantity} ${d.unit})`).join(", ");
-    return `- ${r.medicine.name} ${r.medicine.strength} [${r.medicine.form}]${stock}, doses: ${doses}`;
+    const med = r.medicine_detail;
+
+    const medName = med?.name ?? r.name ?? "Medicine";
+    const medStrength = med?.strength ? ` ${med.strength}` : "";
+    const medForm = med?.form ? ` [${med.form}]` : "";
+    // Backend Regimen read shape doesn't include stock/dose_times on this screen,
+    // so we keep the context compact and type-safe.
+    return `- ${medName}${medStrength}${medForm}`;
   });
+
   return `[Patient's current medicines:\n${lines.join("\n")}]`;
 }
 
@@ -248,33 +253,6 @@ export default function AIChat() {
       />
 
 
-{/* Camera Button */}
-{Platform.OS !== 'web' && (
-  <TouchableOpacity
-    onPress={() => {
-      Alert.alert(
-        'Add Image',
-        'Choose source',
-        [
-          { text: 'Camera', onPress: takePhoto },
-          { text: 'Gallery', onPress: pickImage },
-          { text: 'Cancel', style: 'cancel' },
-        ]
-      );
-    }}
-    style={{
-      width: 46,
-      height: 46,
-      borderRadius: 23,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: isDark ? '#1f2937' : '#e5e7eb',
-    }}
-  >
-    <Text style={{ fontSize: 22 }}>📷</Text>
-  </TouchableOpacity>
-)}
-
       {/* Medicine context loading banner */}
       {contextLoading && (
         <View style={{
@@ -389,6 +367,31 @@ export default function AIChat() {
         borderTopWidth: 1,
         borderTopColor: isDark ? "#1f2937" : "#e5e7eb",
       }}>
+
+        {Platform.OS !== 'web' && (
+          <TouchableOpacity
+            onPress={() => Alert.alert(
+              'Add Image',
+              'Choose source',
+              [
+                { text: 'Camera', onPress: takePhoto },
+                { text: 'Gallery', onPress: pickImage },
+                { text: 'Cancel', style: 'cancel' },
+              ]
+            )}
+            style={{
+              width: 46,
+              height: 46,
+              borderRadius: 23,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: isDark ? '#1f2937' : '#e5e7eb',
+            }}
+          >
+            <Text style={{ fontSize: 22 }}>📷</Text>
+          </TouchableOpacity>
+        )}
+
         <TextInput
           style={{
             flex: 1,
@@ -411,6 +414,7 @@ export default function AIChat() {
           multiline
           editable={!contextLoading}
         />
+
         <TouchableOpacity
           onPress={handleSend}
           disabled={loading || !query.trim() || contextLoading}

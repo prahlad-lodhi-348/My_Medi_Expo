@@ -1,0 +1,16 @@
+- [ ] Update `src/types/phase2.ts` Regimen interface to include:
+  - `medicine_detail?: Medicine`
+  - `dose_times_detail?: { id: number; time: string; quantity: number; unit: string }[]`
+  - `stock_detail?: { current_quantity: number; unit: string } | null`
+- [ ] Fix `app/regimen-list.tsx` to use corrected fields:
+  - delete confirmation: `regimen.medicine_detail?.name ?? 'this medicine'`
+  - low stock: use `r.stock_detail` + threshold `< 10`
+  - medicine name: `r.medicine_detail?.name ?? 'Medicine'`
+  - strength/form: `r.medicine_detail?.strength` • `r.medicine_detail?.form`
+- [ ] Fix `app/wizard/step-medicine.tsx`:
+  - cast `form` when assigning `med.form` / `created.form` to `MedicineForm | undefined`
+  - ensure `brand` is supported by `Medicine` (may be added via `src/types/phase2.ts`)
+- [ ] Fix `app/wizard/step-review.tsx`:
+  - Row: `value?: string` and render fallback `value ?? '—'`
+  - reminder loop: iterate `newRegimen.dose_times_detail ?? []`
+- [ ] Run `npx tsc --noEmit` and fix any remaining TS errors (if any)

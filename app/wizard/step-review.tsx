@@ -69,22 +69,31 @@ export default function StepReview({ data, onDateChange, onEndDateChange }: Step
       setError(null);
       setLoading(true);
 
-      const newRegimen = await createRegimenWizard(data);
+      const newRegimen = await createRegimenWizard({
+        start_date: data.start_date,
+        end_date: data.end_date,
+        medicine: data.medicine.existingMedicineId as any,
+        dose_times: data.dose_times,
+        stock: data.stock,
+      });
 
       // Schedule dose reminders after successful regimen creation
       // Best-effort: regimen creation should not fail if notifications fail.
       try {
         const regimenId = newRegimen.id;
-        const medicineName = newRegimen.medicine.name;
+        const medicineName =
+          (newRegimen as any).medicine?.name ?? (data.medicine as any).name;
 
-        for (const doseTime of newRegimen.dose_times ?? []) {
+        for (const doseTime of newRegimen.dose_times_detail ?? []) {
           const [hourStr, minuteStr] = (doseTime.time ?? '').split(':');
           const hour = Number(hourStr);
           const minute = Number(minuteStr);
 
           // Backend types expose only a single time string; if the wizard provides
           // weekday selection it is expected to be encoded in the API response.
-          const daysOfWeek = (doseTime as any).days_of_week as number[] | undefined;
+          const daysOfWeek = (doseTime as any).days_of_week as
+            | number[]
+            | undefined;
 
           if (Number.isFinite(hour) && Number.isFinite(minute)) {
             await (async () => {
@@ -120,6 +129,7 @@ export default function StepReview({ data, onDateChange, onEndDateChange }: Step
   const startDate = new Date(data.start_date);
   const endDate = data.end_date ? new Date(data.end_date) : new Date();
 
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -144,7 +154,7 @@ export default function StepReview({ data, onDateChange, onEndDateChange }: Step
           <Text style={styles.sectionTitle}>Dosage Schedule</Text>
           {data.dose_times.map((dose, idx) => (
             <View key={idx} style={styles.card}>
-              <Row label={dose.label} value={`${dose.time} — ${dose.quantity} ${dose.unit}`} />
+                  <Row label={dose.label} value={`${dose.time} — ${dose.quantity} ${dose.unit}`} />
             </View>
           ))}
         </View>
@@ -261,11 +271,11 @@ export default function StepReview({ data, onDateChange, onEndDateChange }: Step
 }
 
 // Small helper component
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value?: string }) {
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}:</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+      <Text style={styles.rowValue}>{value ?? '—'}</Text>
     </View>
   );
 }

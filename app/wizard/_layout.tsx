@@ -17,12 +17,13 @@ type WizardStep = 'medicine' | 'doses' | 'stock' | 'review';
 const STEPS: WizardStep[] = ['medicine', 'doses', 'stock', 'review'];
 
 interface WizardData {
-  medicine: MedicineInput | null;
+  medicine: (MedicineInput & { existingMedicineId?: number }) | null;
   doses: DoseTimeInput[];
   stock: StockInput | null;
   start_date: string;
   end_date: string | null;   // ✅ Added
 }
+
 
 const initialData: WizardData = {
   medicine: null,

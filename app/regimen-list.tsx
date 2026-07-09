@@ -1,4 +1,9 @@
-import { AppScreen, EmptyState, ErrorState, LoadingState } from "@/components/ui";
+import {
+  AppScreen,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components/ui";
 import { deleteRegimen, listRegimens } from "@/src/api/phase2";
 import { Regimen } from "@/src/types/phase2";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
@@ -38,12 +43,14 @@ export default function RegimenListScreen() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const handleDelete = (regimen: Regimen) => {
     Alert.alert(
       "Delete Regimen",
-      `Remove ${regimen.medicine.name} from your schedule? This cannot be undone.`,
+      `Remove ${regimen.medicine_detail?.name ?? "this medicine"} from your schedule? This cannot be undone.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -57,8 +64,13 @@ export default function RegimenListScreen() {
               await deleteRegimen(regimen.id);
             } catch (e: any) {
               // Revert on failure
-              setItems((prev) => [...prev, regimen].sort((a, b) => a.id - b.id));
-              Alert.alert("Error", e?.message ?? "Failed to delete. Please try again.");
+              setItems((prev) =>
+                [...prev, regimen].sort((a, b) => a.id - b.id),
+              );
+              Alert.alert(
+                "Error",
+                e?.message ?? "Failed to delete. Please try again.",
+              );
             } finally {
               setDeletingIds((prev) => {
                 const next = new Set(prev);
@@ -68,7 +80,7 @@ export default function RegimenListScreen() {
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -77,7 +89,11 @@ export default function RegimenListScreen() {
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor="#0d9488" />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => load(true)}
+            tintColor="#0d9488"
+          />
         }
       >
         {/* Header */}
@@ -85,7 +101,7 @@ export default function RegimenListScreen() {
           <View>
             <Text style={styles.headerSub}>YOUR MEDICINES</Text>
             <Text style={styles.headerTitle}>
-              {items.length} Medicine{items.length !== 1 ? 's' : ''} Tracked
+              {items.length} Medicine{items.length !== 1 ? "s" : ""} Tracked
             </Text>
           </View>
           <TouchableOpacity
@@ -97,7 +113,9 @@ export default function RegimenListScreen() {
           </TouchableOpacity>
         </View>
 
-        {loading && !refreshing && <LoadingState message="Loading medicines..." />}
+        {loading && !refreshing && (
+          <LoadingState message="Loading medicines..." />
+        )}
         {!!err && <ErrorState message={err} onRetry={() => load()} />}
 
         {!loading && !err && items.length === 0 && (
@@ -110,8 +128,8 @@ export default function RegimenListScreen() {
 
         {/* Medicine Cards */}
         {items.map((r) => {
-          const isLowStock = r.stock
-            ? Number(r.stock.current_quantity) < 10
+          const isLowStock = r.stock_detail
+            ? Number(r.stock_detail.current_quantity) < 10
             : false;
           const isDeleting = deletingIds.has(r.id);
 
@@ -134,13 +152,18 @@ export default function RegimenListScreen() {
                 </View>
 
                 <View style={styles.cardInfo}>
-                  <Text style={styles.medicineName}>{r.medicine.name}</Text>
-                  <Text style={styles.medicineDetail}>
-                    {r.medicine.strength} • {r.medicine.form}
+                  <Text style={styles.medicineName}>
+                    {r.medicine_detail?.name ?? "Medicine"}
                   </Text>
                   <Text style={styles.medicineDetail}>
-                    {r.dose_times.length} dose{r.dose_times.length !== 1 ? 's' : ''}/day
-                    {r.stock ? ` • Stock: ${r.stock.current_quantity} ${r.stock.unit}` : ''}
+                    {r.medicine_detail?.strength} • {r.medicine_detail?.form}
+                  </Text>
+                  <Text style={styles.medicineDetail}>
+                    {r.dose_times_detail?.length ?? 0} dose
+                    {(r.dose_times_detail?.length ?? 0) !== 1 ? "s" : ""}/day
+                    {r.stock_detail
+                      ? ` • Stock: ${r.stock_detail.current_quantity} ${r.stock_detail.unit}`
+                      : ""}
                   </Text>
                 </View>
 
@@ -156,7 +179,10 @@ export default function RegimenListScreen() {
                   <TouchableOpacity
                     onPress={() => handleDelete(r)}
                     disabled={isDeleting}
-                    style={[styles.deleteBtn, isDeleting && styles.deleteBtnDisabled]}
+                    style={[
+                      styles.deleteBtn,
+                      isDeleting && styles.deleteBtnDisabled,
+                    ]}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     {isDeleting ? (
@@ -171,7 +197,7 @@ export default function RegimenListScreen() {
               {/* Start date */}
               <Text style={styles.startDate}>
                 Started {r.start_date}
-                {r.end_date ? ` → ${r.end_date}` : ''}
+                {r.end_date ? ` → ${r.end_date}` : ""}
               </Text>
             </TouchableOpacity>
           );

@@ -80,7 +80,7 @@ export default function StepMedicine({ data, onNext }: StepMedicineProps) {
     if (!med) return;
     onNext({
       name: med.name,
-      form: med.form,
+      form: med.form as MedicineForm | undefined,
       strength: med.strength,
       notes: med.notes ?? '',
       existingMedicineId: med.id,
@@ -105,7 +105,7 @@ export default function StepMedicine({ data, onNext }: StepMedicineProps) {
       });
       onNext({
         name: created.name,
-        form: created.form,
+        form: created.form as MedicineForm | undefined,
         strength: created.strength,
         notes: created.notes ?? '',
         existingMedicineId: created.id,

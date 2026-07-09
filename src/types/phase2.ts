@@ -1,14 +1,45 @@
-/**
- * Phase 2 Types — Regimen / Dose / Calendar
- *
- * IMPORTANT: These types were corrected to match the ACTUAL backend
- * response shapes (see RegimenViewSet.calendar(), RegimenDoseViewSet,
- * RegimenSerializer in the Django backend). Do not add fields here
- * that the backend doesn't actually send — the old types assumed a
- * `dose_time_id` / `quantity` / `unit` / `label` shape that the
- * backend has never produced, which is why the calendar screen and
- * dashboard were crashing / silently blank.
- */
+// src/types/phase2.ts mein add karo (end mein)
+
+export type IntakeStatus = 'TAKEN' | 'SKIPPED' | 'PENDING';
+
+// Alias for screens using the old naming
+export type CalendarRange = CalendarResponse;
+
+export type MedicineForm = 'TABLET' | 'CAPSULE' | 'SYRUP' | 'INJECTION' | 'LIQUID';
+
+export interface MedicineInput {
+  name: string;
+  form?: MedicineForm;
+  strength?: string;
+  brand?: string;
+  description?: string;
+  notes?: string;
+}
+
+export type DoseUnit = 'TABLET' | 'CAPSULE' | 'ML';
+
+export interface DoseTimeInput {
+  time: string;
+  quantity: number;
+  unit: DoseUnit;
+  label: string;
+}
+
+export interface StockInput {
+  current_quantity: number;
+  unit: DoseUnit;
+  low_stock_threshold_days: number;
+}
+
+export interface RegimenWizardPayload {
+  start_date: string;
+  end_date?: string;
+  medicine: MedicineInput & { existingMedicineId?: number };
+  dose_times: DoseTimeInput[];
+  stock: StockInput;
+}
+
+
 
 // ---- Dose status as the backend actually stores it ----
 export type DoseStatus = 'scheduled' | 'taken' | 'missed';
@@ -60,6 +91,8 @@ export interface Regimen {
   end_date?: string | null;
   is_active: boolean;
   medicine_detail?: Medicine;
+  dose_times_detail?: { id: number; time: string; quantity: number; unit: string }[];
+  stock_detail?: { current_quantity: number; unit: string } | null;
 }
 
 // ---- Raw dose object as returned by /doses/ list, and by take/missAction actions ----

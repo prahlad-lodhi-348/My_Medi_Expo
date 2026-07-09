@@ -1,17 +1,3 @@
-/**
- * Phase 2 API Service
- *
- * Handles all Phase 2 regimen, medicine, calendar, and dose API calls.
- * Uses the centralized api() client with strict TypeScript types.
- *
- * FIXED: This file previously called endpoints/shapes that don't exist
- * on the backend (`POST /intakes/`, `dose_time_id`, `quantity`, `unit`).
- * The backend only exposes:
- *   - GET  /regimens/{id}/calendar/?start=&end=  -> { start, end, calendar: { date: RawCalendarDose[] } }
- *   - POST /doses/{id}/take/
- *   - POST /doses/{id}/missAction/
- * All calendar/intake calls below now match that exactly.
- */
 
 import {
   CalendarResponse,
@@ -68,21 +54,12 @@ export async function createRegimenWizard(payload: {
   start_date: string;
   end_date?: string;
   is_active?: boolean;
-  medicine: {
-    name: string;
-    strength?: string;
-    form?: string;
-    dosage?: string;
-    frequency?: string;
-    notes?: string;
-    description?: string;
-    working_mechanism?: string;
-    side_effects?: string;
-  };
-  dose_times: { time: string }[];
-  stock: { current_quantity: number };
+  medicine: number; // pk, not object
+  dose_times: { time: string; quantity: number; unit: string }[];
+  stock: { current_quantity: number; unit?: string; low_stock_threshold_days?: number };
 }): Promise<Regimen> {
   return api<Regimen>('regimens/', {
+
     method: 'POST',
     body: payload as unknown as Record<string, unknown>,
   });
@@ -166,6 +143,22 @@ export async function reorderResponse(id: number, ordered: boolean): Promise<Reo
   });
 }
 
+/**
+ * POST /intakes/
+ * Records a dose intake (taken/skipped) for a specific date + dose_time.
+ */
+export async function recordIntake(payload: {
+  regimen: number;
+  dose_time: number;
+  date: string;
+  status: 'TAKEN' | 'SKIPPED';
+}): Promise<void> {
+  await api<void>('intakes/', {
+    method: 'POST',
+    body: payload as unknown as Record<string, unknown>,
+  });
+}
+
 // ============= CALENDAR & DOSE TRACKING =============
 
 /**
@@ -243,7 +236,7 @@ export async function getMedicineDetail(id: number): Promise<Medicine> {
  * Create a new medicine with optional image
  */
 export async function createMedicineWithImage(
-  payload: Omit<Medicine, 'id' | 'created_at'> & { imageUri?: string }
+  payload: Omit<Medicine, 'id' | 'created_at'> & { imageUri?: string; brand?: string }
 ): Promise<Medicine> {
   const form = new FormData();
   form.append('name', payload.name);
@@ -251,6 +244,7 @@ export async function createMedicineWithImage(
   if (payload.strength) form.append('strength', payload.strength);
   if (payload.notes) form.append('notes', payload.notes);
   if (payload.description) form.append('description', payload.description);
+  if (payload.brand) form.append('brand', payload.brand);
   if (payload.imageUri) {
     const filename = payload.imageUri.split('/').pop() ?? 'medicine.jpg';
     const ext = filename.split('.').pop()?.toLowerCase() ?? 'jpg';

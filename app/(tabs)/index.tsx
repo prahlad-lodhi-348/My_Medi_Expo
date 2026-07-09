@@ -69,11 +69,16 @@ export default function ProfileScreen() {
   };
 
   const handleSave = async () => {
+    if (!token) {
+      Alert.alert("Not signed in", "Please sign in to update your profile.");
+      return;
+    }
+
     setSaving(true);
     try {
       await api("profile/", {
         method: "PATCH",
-        token: token!,
+        token,
         body: {
           phone: form.phone || null,
           gender: form.gender || null,
@@ -84,15 +89,28 @@ export default function ProfileScreen() {
           caregiver_relationship: form.caregiver_relationship || null,
         },
       });
-      await loadUser(token!);
+
+      await loadUser(token);
       setEditing(false);
+
       if (Platform.OS === "web") {
         window.alert("Profile updated successfully!");
       } else {
         Alert.alert("✅ Saved", "Profile updated successfully!");
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error("Save error:", e);
+
+      // Backend not yet allowing PATCH on /api/profile/ (405 Method Not Allowed)
+      if (e?.status === 405) {
+        if (Platform.OS === "web") {
+          window.alert("Profile update not supported yet (PATCH not allowed).");
+        } else {
+          Alert.alert("Profile not updated", "PATCH is not allowed on /api/profile/ yet.");
+        }
+        return;
+      }
+
       if (Platform.OS === "web") {
         window.alert("Could not save profile. Try again.");
       } else {
