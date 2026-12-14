@@ -1,103 +1,418 @@
-import { useAuth } from "@/context/AuthContext";
+import { useAuth } from '@/context/AuthContext';
 import { Link, Redirect, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+
+type FocusedField = 'email' | 'password' | null;
 
 export default function SignIn() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [focusedField, setFocusedField] = useState<FocusedField>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+
+  const passwordInputRef = useRef<TextInput>(null);
   const router = useRouter();
   const { login, token } = useAuth();
 
-  if (token) return <Redirect href="/(tabs)" />;
+  // Goo / organic blob animation values
+  const blobOneAnim = useRef(new Animated.Value(0)).current;
+  const blobTwoAnim = useRef(new Animated.Value(0)).current;
+  const blobThreeAnim = useRef(new Animated.Value(0)).current;
 
-  const handleSignIn = async () => {
-    if (!email || !password) {
-      Alert.alert('Error', 'Please enter both email and password');
+  useEffect(() => {
+    const loopOne = Animated.loop(
+      Animated.sequence([
+        Animated.timing(blobOneAnim, {
+          toValue: 1,
+          duration: 6500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(blobOneAnim, {
+          toValue: 0,
+          duration: 6500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    const loopTwo = Animated.loop(
+      Animated.sequence([
+        Animated.timing(blobTwoAnim, {
+          toValue: 1,
+          duration: 8000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(blobTwoAnim, {
+          toValue: 0,
+          duration: 8000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    const loopThree = Animated.loop(
+      Animated.sequence([
+        Animated.timing(blobThreeAnim, {
+          toValue: 1,
+          duration: 5500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(blobThreeAnim, {
+          toValue: 0,
+          duration: 5500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    loopOne.start();
+    loopTwo.start();
+    loopThree.start();
+
+    return () => {
+      loopOne.stop();
+      loopTwo.stop();
+      loopThree.stop();
+    };
+  }, [blobOneAnim, blobTwoAnim, blobThreeAnim]);
+
+  if (token) {
+    return <Redirect href="/(tabs)" />;
+  }
+
+  const blobOneStyle = {
+    transform: [
+      {
+        translateX: blobOneAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-18, 28],
+        }),
+      },
+      {
+        translateY: blobOneAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-12, 22],
+        }),
+      },
+      {
+        scale: blobOneAnim.interpolate({
+          inputRange: [0, 0.5, 1],
+          outputRange: [1, 1.14, 0.96],
+        }),
+      },
+    ],
+  };
+
+  const blobTwoStyle = {
+    transform: [
+      {
+        translateX: blobTwoAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [20, -26],
+        }),
+      },
+      {
+        translateY: blobTwoAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [14, -20],
+        }),
+      },
+      {
+        scale: blobTwoAnim.interpolate({
+          inputRange: [0, 0.5, 1],
+          outputRange: [1.05, 0.92, 1.12],
+        }),
+      },
+    ],
+  };
+
+  const blobThreeStyle = {
+    transform: [
+      {
+        translateX: blobThreeAnim.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-10, 18],
+        }),
+      },
+      {
+        scale: blobThreeAnim.interpolate({
+          inputRange: [0, 0.5, 1],
+          outputRange: [0.95, 1.15, 1],
+        }),
+      },
+    ],
+  };
+
+  const handleSignIn = async (): Promise<void> => {
+    const trimmedEmail = email.trim();
+    setErrorMessage(null);
+
+    if (!trimmedEmail || !password) {
+      setErrorMessage('Please enter both your email address and password.');
       return;
     }
+
     setLoading(true);
     try {
-      await login(email, password);
+      await login(trimmedEmail, password);
       router.replace('/(tabs)');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Login error:', error);
-      
-      let errorMessage = 'Invalid email or password.';
-      
-      if (error.message) {
-        const lowerError = error.message.toLowerCase();
-        if (lowerError.includes('email not verified') || lowerError.includes('verify your email')) {
-          errorMessage = 'Please verify your email before logging in.';
-        } else if (lowerError.includes('invalid email or password')) {
-          errorMessage = 'Invalid email or password.';
-        }
+
+      let message = 'Invalid email or password.';
+      const rawMessage =
+        error instanceof Error
+          ? error.message
+          : typeof error === 'object' && error !== null && 'message' in error
+            ? String((error as { message: unknown }).message)
+            : '';
+
+      const lowerError = rawMessage.toLowerCase();
+      if (lowerError.includes('email not verified') || lowerError.includes('verify your email')) {
+        message = 'Please verify your email address before signing in.';
+      } else if (lowerError.includes('invalid email or password')) {
+        message = 'Invalid email or password.';
       }
-      
-      Alert.alert('Login failed', errorMessage);
+
+      setErrorMessage(message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1 bg-black justify-center p-6"
-    >
-      <View className="mb-8">
-        <Text className="text-white text-4xl font-bold tracking-tight">Welcome Back</Text>
-        <Text className="text-slate-400 text-base mt-2">Sign in to continue to MY_medi</Text>
+    <View className="flex-1 bg-slate-950 overflow-hidden">
+      {/* Ambient Goo / Organic Healthcare Blobs */}
+      <View pointerEvents="none" className="absolute inset-0">
+        <Animated.View
+          style={[
+            blobOneStyle,
+            {
+              width: 260,
+              height: 220,
+              borderTopLeftRadius: 130,
+              borderTopRightRadius: 90,
+              borderBottomLeftRadius: 85,
+              borderBottomRightRadius: 140,
+            },
+          ]}
+          className="absolute -top-12 -left-14 bg-teal-500/20"
+        />
+
+        <Animated.View
+          style={[
+            blobTwoStyle,
+            {
+              width: 280,
+              height: 240,
+              borderTopLeftRadius: 110,
+              borderTopRightRadius: 150,
+              borderBottomLeftRadius: 135,
+              borderBottomRightRadius: 80,
+            },
+          ]}
+          className="absolute top-28 -right-20 bg-cyan-500/15"
+        />
+
+        <Animated.View
+          style={[
+            blobThreeStyle,
+            {
+              width: 220,
+              height: 200,
+              borderTopLeftRadius: 120,
+              borderTopRightRadius: 85,
+              borderBottomLeftRadius: 140,
+              borderBottomRightRadius: 100,
+            },
+          ]}
+          className="absolute -bottom-16 left-10 bg-emerald-500/15"
+        />
       </View>
 
-      <View className="bg-white p-6 rounded-[30px] shadow-sm">
-        <View className="mb-4">
-          <Text className="text-slate-900 text-sm font-semibold mb-2 ml-1">Email</Text>
-          <TextInput
-            className="bg-slate-50 text-slate-900 px-4 py-4 rounded-2xl text-base"
-            placeholder="you@example.com"
-            placeholderTextColor="#94a3b8"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-          />
-        </View>
-
-        <View className="mb-6">
-          <Text className="text-slate-900 text-sm font-semibold mb-2 ml-1">Password</Text>
-          <TextInput
-            className="bg-slate-50 text-slate-900 px-4 py-4 rounded-2xl text-base"
-            placeholder="Enter your password"
-            placeholderTextColor="#94a3b8"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
-        </View>
-
-        <TouchableOpacity 
-          onPress={handleSignIn}
-          disabled={loading}
-          className="bg-blue-600 py-4 rounded-2xl items-center flex-row justify-center"
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1"
+      >
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+          keyboardShouldPersistTaps="handled"
+          className="px-6 py-10"
         >
-          {loading ? (
-            <ActivityIndicator color="white" />
-          ) : (
-            <Text className="text-white font-bold text-lg">Sign In</Text>
-          )}
-        </TouchableOpacity>
-        
-        <View className="mt-6 flex-row justify-center">
-          <Text className="text-slate-500">Don't have an account? </Text>
-          <Link href="/sign-up" asChild>
-            <TouchableOpacity>
-              <Text className="text-blue-600 font-bold">Sign Up</Text>
+          {/* Healthcare Brand Header */}
+          <View className="mb-7">
+            <View className="self-start flex-row items-center bg-teal-500/15 border border-teal-400/30 px-3.5 py-2 rounded-full mb-4">
+              {/* Medical Cross Emblem */}
+              <View className="w-5 h-5 rounded-full bg-teal-400/20 items-center justify-center mr-2">
+                <View className="w-2.5 h-1 bg-teal-300 rounded-full absolute" />
+                <View className="w-1 h-2.5 bg-teal-300 rounded-full absolute" />
+              </View>
+              <Text className="text-teal-200 text-xs font-bold tracking-widest uppercase">
+                MY_medi Care Portal
+              </Text>
+            </View>
+
+            <Text className="text-white text-4xl font-bold tracking-tight">
+              Your health, connected.
+            </Text>
+            <Text className="text-slate-300 text-base mt-2 leading-6">
+              Sign in securely to view appointments, prescriptions, and care updates.
+            </Text>
+          </View>
+
+          {/* Clinical Card Container */}
+          <View className="bg-slate-900/90 border border-slate-800 p-6 rounded-[30px] shadow-2xl">
+            {errorMessage ? (
+              <View className="mb-4 bg-rose-500/15 border border-rose-500/40 rounded-2xl px-4 py-3">
+                <Text className="text-rose-200 text-sm font-medium">{errorMessage}</Text>
+              </View>
+            ) : null}
+
+            {/* Email Input */}
+            <View className="mb-4">
+              <Text className="text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2 ml-1">
+                Email Address
+              </Text>
+              <TextInput
+                className={`bg-slate-950/80 text-white px-4 py-4 rounded-2xl text-base border ${
+                  focusedField === 'email'
+                    ? 'border-teal-400'
+                    : 'border-slate-800'
+                }`}
+                placeholder="patient@example.com"
+                placeholderTextColor="#64748b"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
+                returnKeyType="next"
+                editable={!loading}
+                value={email}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                onFocus={() => setFocusedField('email')}
+                onBlur={() => setFocusedField(null)}
+                onSubmitEditing={() => passwordInputRef.current?.focus()}
+              />
+            </View>
+
+            {/* Password Input */}
+            <View className="mb-6">
+              <Text className="text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2 ml-1">
+                Password
+              </Text>
+              <View
+                className={`flex-row items-center bg-slate-950/80 rounded-2xl border ${
+                  focusedField === 'password'
+                    ? 'border-teal-400'
+                    : 'border-slate-800'
+                }`}
+              >
+                <TextInput
+                  ref={passwordInputRef}
+                  className="flex-1 text-white px-4 py-4 text-base"
+                  placeholder="Enter your password"
+                  placeholderTextColor="#64748b"
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="password"
+                  textContentType="password"
+                  returnKeyType="done"
+                  editable={!loading}
+                  value={password}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                  onFocus={() => setFocusedField('password')}
+                  onBlur={() => setFocusedField(null)}
+                  onSubmitEditing={handleSignIn}
+                />
+
+                <TouchableOpacity
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  disabled={loading}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 12 }}
+                  className="pr-4 pl-2 py-2"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  <Text className="text-teal-300 font-semibold text-sm">
+                    {showPassword ? 'Hide' : 'Show'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Primary Healthcare CTA */}
+            <TouchableOpacity
+              onPress={handleSignIn}
+              disabled={loading}
+              activeOpacity={0.85}
+              className={`py-4 rounded-2xl items-center flex-row justify-center ${
+                loading ? 'bg-teal-600/60' : 'bg-teal-500 active:bg-teal-400'
+              }`}
+            >
+              {loading ? (
+                <View className="flex-row items-center gap-2.5">
+                  <ActivityIndicator color="#042f2e" size="small" />
+                  <Text className="text-slate-950 font-bold text-base">
+                    Signing in securely...
+                  </Text>
+                </View>
+              ) : (
+                <Text className="text-slate-950 font-bold text-base tracking-wide">
+                  Sign In to MY_medi
+                </Text>
+              )}
             </TouchableOpacity>
-          </Link>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+
+            {/* Privacy / HIPAA-style Reassurance */}
+            <View className="mt-4 flex-row items-center justify-center">
+              <View className="w-2 h-2 rounded-full bg-emerald-400 mr-2" />
+              <Text className="text-slate-400 text-xs">
+                Encrypted session for your health records
+              </Text>
+            </View>
+
+            {/* Divider */}
+            <View className="h-[1px] bg-slate-800 my-5" />
+
+            {/* Sign Up Link */}
+            <View className="flex-row justify-center items-center">
+              <Text className="text-slate-400 text-sm">New to MY_medi? </Text>
+              <Link href="/sign-up" asChild>
+                <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}>
+                  <Text className="text-teal-300 font-bold text-sm">Create patient account</Text>
+                </TouchableOpacity>
+              </Link>
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }

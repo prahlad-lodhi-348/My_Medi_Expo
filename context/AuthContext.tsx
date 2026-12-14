@@ -46,6 +46,8 @@ interface AuthContextType {
   isLoggingOut: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string, passwordConfirm: string) => Promise<void>;
+  verifyEmailOtp: (email: string, otp: string) => Promise<void>;
+  resendEmailOtp: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   loadUser: (authToken?: string) => Promise<void>;
 }
@@ -172,7 +174,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     passwordConfirm: string
   ) => {
     try {
-      await api<{ detail?: string }>('register/', {
+      await api<{ message: string; email: string }>('register/', {
         method: 'POST',
         body: { username, email, password, password_confirm: passwordConfirm },
         skipAuth: true,
@@ -181,6 +183,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       console.error('Registration error:', e);
       throw e;
     }
+  };
+
+  const verifyEmailOtp = async (email: string, otp: string) => {
+    await api<{ message: string; is_email_verified: boolean }>('verify-otp/', {
+      method: 'POST',
+      body: { email: email.trim(), otp },
+      skipAuth: true,
+    });
+  };
+
+  const resendEmailOtp = async (email: string) => {
+    await api<{ message: string }>('resend-otp/', {
+      method: 'POST',
+      body: { email: email.trim() },
+      skipAuth: true,
+    });
   };
 
   const logout = async () => {
@@ -210,7 +228,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <AuthContext.Provider
-      value={{ user, token, isLoading, isLoggingOut, login, register, logout, loadUser }}
+      value={{
+        user,
+        token,
+        isLoading,
+        isLoggingOut,
+        login,
+        register,
+        verifyEmailOtp,
+        resendEmailOtp,
+        logout,
+        loadUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

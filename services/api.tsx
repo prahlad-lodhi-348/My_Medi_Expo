@@ -1,15 +1,8 @@
 
-const DEVICE_BASE = "http://192.168.1.4:8000/api";
-const ANDROID_EMULATOR_BASE = "http://10.0.2.2:8000/api";
-
-// Optional override: set in app config as EXPO_PUBLIC_API_BASE_URL
-const ENV_BASE = process.env.EXPO_PUBLIC_API_BASE_URL;
+import { getBaseUrl } from "../src/api/baseUrl";
 
 export function getApiBaseUrl(): string {
-  if (ENV_BASE && ENV_BASE.startsWith("http")) return ENV_BASE;
-  // Android emulator -> host machine via 10.0.2.2
-  // if (Platform.OS === "android") return ANDROID_EMULATOR_BASE;
-  return DEVICE_BASE;
+  return getBaseUrl().replace(/\/$/, "");
 }
 //  json  mein convert function 
 async function parseBody(res: Response): Promise<unknown> {

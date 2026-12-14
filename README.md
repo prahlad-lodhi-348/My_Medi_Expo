@@ -39,11 +39,16 @@ https://github.com/prahlad-lodhi-348/MY_MEDI_BACKEND
    ```bash
    npm install
    ```
-2. Start the Expo development server
+2. Set the backend URL in `.env` (the default below matches this project's API route):
+   ```dotenv
+   EXPO_PUBLIC_API_URL=http://192.168.1.3:8000/api
+   ```
+   Keep the phone/emulator and backend machine on the same network, and restart Expo after changing this value.
+3. Start the Expo development server
    ```bash
    npx expo start
    ```
-3. Run the app on an emulator or physical device
+4. Run the app on an emulator or physical device
 
 ## Author
 
